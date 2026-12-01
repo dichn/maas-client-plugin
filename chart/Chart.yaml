@@ -1,0 +1,6 @@
+apiVersion: v2
+name: maas-client-plugin
+description: OpenShift Console Plugin for RHOAI Models-as-a-Service subscriptions and API keys
+type: application
+version: 0.1.0
+appVersion: "0.0.1"

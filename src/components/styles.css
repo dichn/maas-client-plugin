@@ -1,0 +1,196 @@
+.maas-client__muted {
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: var(--pf-t--global--font--size--sm);
+}
+
+.maas-client__key-icon {
+  margin-right: var(--pf-t--global--spacer--xs);
+  color: var(--pf-t--global--icon--color--subtle);
+}
+
+.maas-client__markdown {
+  max-width: 60rem;
+}
+
+.maas-client__markdown h1,
+.maas-client__markdown h2,
+.maas-client__markdown h3 {
+  margin: var(--pf-t--global--spacer--lg) 0 var(--pf-t--global--spacer--sm);
+  font-weight: var(--pf-t--global--font--weight--heading--default);
+}
+
+.maas-client__markdown h1 {
+  font-size: var(--pf-t--global--font--size--heading--h1);
+}
+
+.maas-client__markdown h2 {
+  font-size: var(--pf-t--global--font--size--heading--h2);
+}
+
+.maas-client__markdown p,
+.maas-client__markdown ul,
+.maas-client__markdown ol,
+.maas-client__markdown pre,
+.maas-client__markdown table {
+  margin-bottom: var(--pf-t--global--spacer--md);
+}
+
+.maas-client__markdown ul,
+.maas-client__markdown ol {
+  padding-left: var(--pf-t--global--spacer--lg);
+}
+
+.maas-client__markdown ul {
+  list-style: disc;
+}
+
+.maas-client__markdown ol {
+  list-style: decimal;
+}
+
+.maas-client__markdown code {
+  font-family: var(--pf-t--global--font--family--mono);
+  font-size: 0.9em;
+}
+
+.maas-client__markdown pre {
+  padding: var(--pf-t--global--spacer--md);
+  background: var(--pf-t--global--background--color--secondary--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+  overflow-x: auto;
+}
+
+.maas-client__markdown th,
+.maas-client__markdown td {
+  padding: var(--pf-t--global--spacer--xs) var(--pf-t--global--spacer--md);
+  border-bottom: 1px solid var(--pf-t--global--border--color--default);
+  text-align: left;
+}
+
+.maas-client__subtitle {
+  margin-top: var(--pf-t--global--spacer--sm);
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.maas-client__mono {
+  font-family: var(--pf-t--global--font--family--mono);
+  font-size: var(--pf-t--global--font--size--sm);
+}
+
+.maas-client__inline-field {
+  display: flex;
+  gap: var(--pf-t--global--spacer--xs);
+  align-items: center;
+}
+
+.maas-client__config-summary {
+  margin-left: var(--pf-t--global--spacer--md);
+  font-weight: var(--pf-t--global--font--weight--body--default);
+}
+
+/* Summary tiles */
+.maas-client__tile-title {
+  font-size: var(--pf-t--global--font--size--sm);
+  color: var(--pf-t--global--text--color--subtle);
+  font-weight: var(--pf-t--global--font--weight--body--default);
+}
+
+.maas-client__tile-value {
+  font-size: var(--pf-t--global--font--size--heading--h1);
+  font-weight: var(--pf-t--global--font--weight--heading--default);
+  line-height: 1.2;
+}
+
+.maas-client__tile--success .maas-client__tile-value {
+  color: var(--pf-t--global--color--status--success--default);
+}
+
+.maas-client__tile--danger {
+  border-top: 3px solid var(--pf-t--global--color--status--danger--default);
+}
+
+.maas-client__tile--danger .maas-client__tile-value {
+  color: var(--pf-t--global--color--status--danger--default);
+}
+
+.maas-client__tile--warning .maas-client__tile-value {
+  color: var(--pf-t--global--color--status--warning--default);
+}
+
+.maas-client__window-card {
+  margin-top: var(--pf-t--global--spacer--md);
+}
+
+/* Timeline */
+.maas-client__chart-title {
+  font-size: var(--pf-t--global--font--size--sm);
+  font-weight: var(--pf-t--global--font--weight--heading--default);
+  margin-bottom: var(--pf-t--global--spacer--sm);
+}
+
+/* Stream lanes: one square per request, newest on the right */
+.maas-client__lanes {
+  max-height: 32rem;
+}
+
+.maas-client__events {
+  max-height: 24rem;
+}
+
+.maas-client__strip {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  align-items: center;
+  min-height: 12px;
+}
+
+.maas-client__cell {
+  display: inline-block;
+  width: 10px;
+  height: 12px;
+  border-radius: var(--pf-t--global--border--radius--tiny);
+  flex: none;
+}
+
+.maas-client__cell--ok {
+  background: var(--pf-t--global--color--status--success--default);
+}
+
+.maas-client__cell--429 {
+  background: var(--pf-t--global--color--status--danger--default);
+}
+
+.maas-client__cell--err {
+  background: var(--pf-t--global--color--status--warning--default);
+}
+
+.maas-client__cell--live {
+  background: var(--pf-t--global--color--brand--default);
+  animation: maas-client-pulse 1s ease-in-out infinite;
+}
+
+@keyframes maas-client-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.maas-client__legend {
+  display: inline-flex;
+  gap: var(--pf-t--global--spacer--md);
+  font-size: var(--pf-t--global--font--size--sm);
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.maas-client__legend-item {
+  display: inline-flex;
+  gap: var(--pf-t--global--spacer--xs);
+  align-items: center;
+}
+
+.maas-client__preview {
+  font-family: var(--pf-t--global--font--family--mono);
+  font-size: var(--pf-t--global--font--size--sm);
+  color: var(--pf-t--global--text--color--subtle);
+}

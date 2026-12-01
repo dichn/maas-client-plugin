@@ -1,0 +1,82 @@
+{
+  "name": "maas-client-plugin",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "yarn clean && NODE_ENV=production yarn webpack",
+    "build-dev": "yarn clean && yarn webpack",
+    "start": "yarn webpack serve --progress",
+    "test": "vitest run",
+    "webpack": "node -r ts-node/register ./node_modules/.bin/webpack"
+  },
+  "resolutions": {
+    "webpack": "5.75.0"
+  },
+  "devDependencies": {
+    "@openshift-console/dynamic-plugin-sdk": "^1.6.0",
+    "@openshift-console/dynamic-plugin-sdk-webpack": "^1.2.0",
+    "@patternfly/react-charts": "^8.7.0",
+    "@patternfly/react-core": "^6.2.2",
+    "@patternfly/react-icons": "^6.2.0",
+    "@patternfly/react-table": "^6.2.2",
+    "@types/node": "^18.0.0",
+    "@types/react": "^17.0.37",
+    "@types/react-helmet": "^6.1.4",
+    "css-loader": "^6.5.1",
+    "jsdom": "^29.0.2",
+    "react": "^17.0.1",
+    "react-dom": "^17.0.1",
+    "react-helmet": "^6.1.0",
+    "react-i18next": "^11.7.3",
+    "react-router": "5.3.x",
+    "react-router-dom": "5.3.x",
+    "style-loader": "^3.3.1",
+    "ts-loader": "^9.3.1",
+    "ts-node": "^10.8.1",
+    "typescript": "^5.0.0",
+    "victory-area": "^37.3.6",
+    "victory-axis": "^37.3.6",
+    "victory-bar": "^37.3.6",
+    "victory-box-plot": "^37.3.6",
+    "victory-chart": "^37.3.6",
+    "victory-core": "^37.3.6",
+    "victory-create-container": "^37.3.6",
+    "victory-cursor-container": "^37.3.6",
+    "victory-group": "^37.3.6",
+    "victory-legend": "^37.3.6",
+    "victory-line": "^37.3.6",
+    "victory-pie": "^37.3.6",
+    "victory-scatter": "^37.3.6",
+    "victory-stack": "^37.3.6",
+    "victory-tooltip": "^37.3.6",
+    "victory-voronoi-container": "^37.3.6",
+    "victory-zoom-container": "^37.3.6",
+    "vitest": "^4.1.5",
+    "webpack": "5.75.0",
+    "webpack-cli": "^4.9.2",
+    "webpack-dev-server": "^4.7.4"
+  },
+  "dependencies": {
+    "@babel/core": "^7.25.2",
+    "@babel/preset-env": "^7.25.3",
+    "@babel/preset-react": "^7.24.7",
+    "babel-loader": "^8.2.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "consolePlugin": {
+    "name": "maas-client-plugin",
+    "version": "0.0.1",
+    "displayName": "MaaS Client Plugin",
+    "description": "Rate-limit console and subscriptions for RHOAI Models-as-a-Service",
+    "exposedModules": {
+      "ConsolePage": "./components/ConsolePage",
+      "SubscriptionPage": "./components/SubscriptionPage",
+      "HelpPage": "./components/HelpPage"
+    },
+    "dependencies": {
+      "@console/pluginAPI": "*"
+    }
+  }
+}

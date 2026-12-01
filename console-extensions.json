@@ -1,0 +1,64 @@
+[
+  {
+    "type": "console.navigation/section",
+    "properties": {
+      "id": "maas-client",
+      "perspective": "admin",
+      "name": "MaaS Client"
+    }
+  },
+  {
+    "type": "console.page/route",
+    "properties": {
+      "exact": true,
+      "path": "/maas-client/console",
+      "component": { "$codeRef": "ConsolePage" }
+    }
+  },
+  {
+    "type": "console.page/route",
+    "properties": {
+      "exact": true,
+      "path": "/maas-client/subscriptions",
+      "component": { "$codeRef": "SubscriptionPage" }
+    }
+  },
+  {
+    "type": "console.page/route",
+    "properties": {
+      "exact": true,
+      "path": "/maas-client/help",
+      "component": { "$codeRef": "HelpPage" }
+    }
+  },
+  {
+    "type": "console.navigation/href",
+    "properties": {
+      "id": "maas-client-console",
+      "name": "Console",
+      "href": "/maas-client/console",
+      "perspective": "admin",
+      "section": "maas-client"
+    }
+  },
+  {
+    "type": "console.navigation/href",
+    "properties": {
+      "id": "maas-client-subscriptions",
+      "name": "Subscription",
+      "href": "/maas-client/subscriptions",
+      "perspective": "admin",
+      "section": "maas-client"
+    }
+  },
+  {
+    "type": "console.navigation/href",
+    "properties": {
+      "id": "maas-client-help",
+      "name": "Help",
+      "href": "/maas-client/help",
+      "perspective": "admin",
+      "section": "maas-client"
+    }
+  }
+]

@@ -1,0 +1,76 @@
+{{- if .Values.enablePlugin }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Values.plugin.name }}-enable
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+  labels:
+    app.kubernetes.io/name: {{ .Chart.Name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+rules:
+  - apiGroups: ["operator.openshift.io"]
+    resources: ["consoles"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Values.plugin.name }}-enable
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+  labels:
+    app.kubernetes.io/name: {{ .Chart.Name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Values.plugin.name }}-enable
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.serviceAccount.name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Values.plugin.name }}-enable
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+  labels:
+    app.kubernetes.io/name: {{ .Chart.Name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      containers:
+        - name: enable-plugin
+          image: registry.redhat.io/openshift4/ose-cli-rhel9:latest
+          command:
+            - /bin/bash
+            - -c
+            - |
+              # Any failure fails the Job, and so the Helm hook, instead of being hidden.
+              set -euo pipefail
+              name="{{ .Values.plugin.name }}"
+              plugins=$(oc get consoles.operator.openshift.io cluster -o jsonpath='{.spec.plugins}')
+              if grep -q "\"${name}\"" <<<"${plugins}"; then
+                echo "${name} is already enabled"
+                exit 0
+              fi
+              # JSON patch appends, keeping the plugins that are already enabled.
+              if [ -z "${plugins}" ] || [ "${plugins}" = "[]" ]; then
+                patch='[{"op":"add","path":"/spec/plugins","value":["'"${name}"'"]}]'
+              else
+                patch='[{"op":"add","path":"/spec/plugins/-","value":"'"${name}"'"}]'
+              fi
+              oc patch consoles.operator.openshift.io cluster --type=json -p "${patch}"
+              echo "enabled ${name}"
+{{- end }}

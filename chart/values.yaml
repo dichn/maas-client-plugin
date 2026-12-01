@@ -1,0 +1,50 @@
+replicaCount: 1
+
+image:
+  repository: quay.io/dichn/maas-client-plugin
+  tag: latest
+  pullPolicy: Always
+
+plugin:
+  name: maas-client-plugin
+  displayName: "MaaS Client Plugin"
+  port: 9443
+
+serviceAccount:
+  create: true
+  name: maas-client-plugin
+
+service:
+  type: ClusterIP
+  port: 9443
+
+# The rate-limit console runs its concurrent streams in this pod.
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+enablePlugin: true
+
+maas:
+  # MaaS gateway base URL, e.g. https://maas.apps.<cluster-domain> (required)
+  url: ""
+  # ConfigMap (in the release namespace) holding the CA that signed the gateway
+  # certificate under key ca-bundle.crt; empty to rely on system roots.
+  caConfigMap: maas-client-plugin-ingress-ca
+  # Dev only: skip TLS verification of the MaaS gateway.
+  insecureSkipVerify: false
+
+nemo:
+  # Default NeMo Guardrails route for the rate-limit console, e.g.
+  # https://nemo-maas-nemo-guardrails.apps.<cluster-domain>; users can also enter one.
+  url: ""
+
+load:
+  # Upper bounds for one rate-limit console run.
+  maxStreams: 100       # per run
+  maxTotalStreams: 200  # across all users' active runs
+  maxDuration: 10m

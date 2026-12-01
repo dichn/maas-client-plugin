@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+coverage/
+.vscode/
+/backend
+
+# Cluster-specific install scripts and values; kept local
+/install/

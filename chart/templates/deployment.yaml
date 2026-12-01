@@ -1,0 +1,104 @@
+{{- if not .Values.maas.url }}
+{{- fail "maas.url is required (e.g. https://maas.apps.<cluster-domain>)" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.plugin.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ .Chart.Name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: plugin
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Chart.Name }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: plugin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ .Chart.Name }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: plugin
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      containers:
+        - name: plugin
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: https
+              containerPort: {{ .Values.plugin.port }}
+              protocol: TCP
+          env:
+            - name: PORT
+              value: {{ .Values.plugin.port | quote }}
+            - name: PLUGIN_DIST_DIR
+              value: /app/dist
+            - name: MAAS_URL
+              value: {{ .Values.maas.url | quote }}
+            {{- if .Values.maas.caConfigMap }}
+            - name: MAAS_CA_FILE
+              value: /var/maas-ca/ca-bundle.crt
+            {{- end }}
+            - name: MAAS_INSECURE_SKIP_VERIFY
+              value: {{ .Values.maas.insecureSkipVerify | quote }}
+            - name: NEMO_URL
+              value: {{ .Values.nemo.url | quote }}
+            - name: MAX_STREAMS
+              value: {{ .Values.load.maxStreams | quote }}
+            - name: MAX_TOTAL_STREAMS
+              value: {{ .Values.load.maxTotalStreams | quote }}
+            - name: MAX_DURATION
+              value: {{ .Values.load.maxDuration | quote }}
+            - name: TLS_CERT_FILE
+              value: /var/serving-cert/tls.crt
+            - name: TLS_KEY_FILE
+              value: /var/serving-cert/tls.key
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: https
+              scheme: HTTPS
+            initialDelaySeconds: 5
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: https
+              scheme: HTTPS
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          volumeMounts:
+            - name: serving-cert
+              readOnly: true
+              mountPath: /var/serving-cert
+            {{- if .Values.maas.caConfigMap }}
+            - name: maas-ca
+              readOnly: true
+              mountPath: /var/maas-ca
+            {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+      volumes:
+        - name: serving-cert
+          secret:
+            secretName: {{ .Values.plugin.name }}-cert
+            defaultMode: 420
+        {{- if .Values.maas.caConfigMap }}
+        - name: maas-ca
+          configMap:
+            name: {{ .Values.maas.caConfigMap }}
+        {{- end }}
