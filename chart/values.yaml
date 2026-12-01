@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: quay.io/dichn/maas-client-plugin
+  repository: ghcr.io/dichn/maas-client-plugin
   tag: latest
   pullPolicy: Always
 

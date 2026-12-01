@@ -8,7 +8,7 @@ test-frontend:
 	yarn test
 
 # Image URL to use all building/pushing image targets
-REGISTRY ?= quay.io
+REGISTRY ?= ghcr.io
 REPOSITORY ?= $(REGISTRY)/dichn/maas-client-plugin
 TAG ?= latest
 
