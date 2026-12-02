@@ -64,6 +64,97 @@ func TestSendNeMoDoesNotStream(t *testing.T) {
 	if _, ok := body["stream_options"]; ok || body["stream"] != false {
 		t.Fatalf("NeMo request asks for streaming: %v", body)
 	}
+	if g, _ := json.Marshal(body["guardrails"]); string(g) != `{"options":{"log":{"activated_rails":true}}}` {
+		t.Fatalf("NeMo request does not ask for activated rails: %s", g)
+	}
+}
+
+// nemoReply serves a NeMo reply whose activated_rails JSON is rails.
+func nemoReply(content, rails string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"choices":[{"finish_reason":"stop","index":0,"message":{"content":%q,"role":"assistant"}}],`+
+			`"guardrails":{"config_id":"c","log":{"activated_rails":%s}}}`, content, rails)
+	}
+}
+
+// A rail stopped the request: HTTP 200 with a refusal, flagged only by stop=true.
+func TestSendNeMoBlockedByInputRail(t *testing.T) {
+	srv := httptest.NewServer(nemoReply("I'm sorry, I can't respond to that.",
+		`[{"type":"input","name":"detect sensitive data on input","stop":false},{"type":"input","name":"llama guard check input","stop":true}]`))
+	defer srv.Close()
+	r := testRun(srv.URL, TargetNeMo)
+	r.Stats.RequestStarted(0)
+	res := r.send(t.Context(), 0)
+	// Blocked before the model ran, so no MaaS tokens
+	if res.Outcome != OutcomeBlocked || res.Body != "llama guard check input" || res.PromptTokens+res.CompletionTokens != 0 || res.Estimated {
+		t.Fatalf("unexpected result %+v", res)
+	}
+}
+
+func TestSendNeMoBlockedByOutputRailCountsTokens(t *testing.T) {
+	srv := httptest.NewServer(nemoReply("I'm sorry, I can't respond to that.",
+		`[{"type":"input","name":"llama guard check input","stop":false},{"type":"generation","name":"generate user intent","stop":false},{"type":"output","name":"llama guard check output","stop":true}]`))
+	defer srv.Close()
+	r := testRun(srv.URL, TargetNeMo)
+	r.Stats.RequestStarted(0)
+	res := r.send(t.Context(), 0)
+	if res.Outcome != OutcomeBlocked || res.Body != "llama guard check output" || !res.Estimated || res.PromptTokens == 0 {
+		t.Fatalf("unexpected result %+v", res)
+	}
+}
+
+func TestSendNeMoBlockedByUnnamedRail(t *testing.T) {
+	srv := httptest.NewServer(nemoReply("I'm sorry, I can't respond to that.", `[{"type":"input","stop":true}]`))
+	defer srv.Close()
+	r := testRun(srv.URL, TargetNeMo)
+	r.Stats.RequestStarted(0)
+	if res := r.send(t.Context(), 0); res.Outcome != OutcomeBlocked || res.Body != "guardrails" {
+		t.Fatalf("unexpected result %+v", res)
+	}
+}
+
+// A NeMo build that rejects the guardrails field: retry without it, then stop sending it.
+func TestSendNeMoRetriesWithoutRailLog(t *testing.T) {
+	var calls, withField atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var body map[string]any
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &body)
+		if r.Header.Get("Accept") != "application/json" {
+			t.Errorf("NeMo request Accept = %q", r.Header.Get("Accept"))
+		}
+		if _, ok := body["guardrails"]; ok {
+			withField.Add(1)
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			fmt.Fprint(w, `{"detail":[{"type":"extra_forbidden","loc":["body","guardrails"],"msg":"Extra inputs are not permitted"}]}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"Paris.","role":"assistant"}}]}`)
+	}))
+	defer srv.Close()
+	r := testRun(srv.URL, TargetNeMo)
+	for i := 0; i < 2; i++ {
+		r.Stats.RequestStarted(0)
+		if res := r.send(t.Context(), 0); res.Outcome != OutcomeOK {
+			t.Fatalf("request %d: unexpected result %+v", i, res)
+		}
+	}
+	if calls.Load() != 3 || withField.Load() != 1 {
+		t.Fatalf("calls = %d, with guardrails field = %d; want 3 and 1", calls.Load(), withField.Load())
+	}
+}
+
+func TestSendNeMoAllowedIsOK(t *testing.T) {
+	srv := httptest.NewServer(nemoReply("Paris.", `[{"type":"input","name":"llama guard check input","stop":false},{"type":"output","name":"llama guard check output","stop":false}]`))
+	defer srv.Close()
+	r := testRun(srv.URL, TargetNeMo)
+	r.Stats.RequestStarted(0)
+	if res := r.send(t.Context(), 0); res.Outcome != OutcomeOK {
+		t.Fatalf("unexpected result %+v", res)
+	}
 }
 
 // NeMo's reply to any failure: HTTP 200 with "Internal server error" as the answer.
@@ -286,4 +377,24 @@ func TestManagerCapsTotalStreams(t *testing.T) {
 		t.Fatalf("after stop: %v", err)
 	}
 	r3.Stop()
+}
+
+// Input-rail refusals come back at once; blocked requests are paced, not fired in a tight loop.
+func TestRunPacesBlockedRequests(t *testing.T) {
+	srv := httptest.NewServer(nemoReply("I'm sorry, I can't respond to that.", `[{"type":"input","name":"llama guard check input","stop":true}]`))
+	defer srv.Close()
+	r := testRun(srv.URL, TargetNeMo)
+	r.Config.Duration = time.Second
+	r.Stats = NewStats(1, r.Config.Duration, time.Now())
+	r.start()
+	select {
+	case <-r.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("run did not finish")
+	}
+	s := r.Snapshot().Summary
+	// One request per blockedPause (250ms), plus scheduling slack
+	if s.Blocked == 0 || s.Blocked > 6 || s.Sent != s.Blocked {
+		t.Fatalf("summary = %+v", s)
+	}
 }

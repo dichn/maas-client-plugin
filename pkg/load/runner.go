@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,6 +28,7 @@ const (
 const (
 	requestTimeout  = 5 * time.Minute
 	defaultBackoff  = time.Second
+	blockedPause    = 250 * time.Millisecond // input-rail refusals return at once; pace the loop
 	maxBackoff      = 30 * time.Second
 	bodyExcerptLen  = 200
 	maxResponseBody = 1 << 20
@@ -54,6 +56,9 @@ type Run struct {
 	cancel  context.CancelFunc
 	done    chan struct{}
 	endedAt time.Time
+	// noRailLog is set once NeMo rejects the guardrails request field (a NeMo build
+	// that doesn't accept it): requests then go without it and blocks show as OK.
+	noRailLog atomic.Bool
 }
 
 func newRun(id, owner string, cfg Config, client *http.Client) *Run {
@@ -124,13 +129,18 @@ func (r *Run) worker(ctx context.Context, stream int, deadline time.Time) {
 			return
 		}
 		r.Stats.RequestFinished(stream, res, time.Now())
-		if res.Outcome == OutcomeOK {
+		var wait time.Duration
+		switch res.Outcome {
+		case OutcomeOK:
 			continue
-		}
-		// Back off after a 429 (or any error) so a limited endpoint is not hammered.
-		wait := res.RetryAfter
-		if wait <= 0 {
-			wait = defaultBackoff
+		case OutcomeBlocked:
+			wait = blockedPause
+		default:
+			// Back off after a 429 (or any error) so a limited endpoint is not hammered.
+			wait = res.RetryAfter
+			if wait <= 0 {
+				wait = defaultBackoff
+			}
 		}
 		if wait > maxBackoff {
 			wait = maxBackoff
@@ -146,19 +156,26 @@ func (r *Run) worker(ctx context.Context, stream int, deadline time.Time) {
 	}
 }
 
-func (r *Run) requestBody() []byte {
-	// NeMo refuses stream=true when output rails are configured without output
-	// streaming (it answers "Internal server error"), so NeMo gets one reply per request.
-	stream := r.Config.Target == TargetMaaS
+// streams reports whether requests ask for an event stream. NeMo refuses stream=true
+// when output rails are configured without output streaming (it answers "Internal
+// server error"), so NeMo gets one reply per request.
+func (r *Run) streams() bool { return r.Config.Target == TargetMaaS }
+
+func (r *Run) requestBody(railLog bool) []byte {
+	stream := r.streams()
 	body := map[string]any{
 		"model":      r.Config.Model,
 		"messages":   []map[string]string{{"role": "user", "content": r.Config.Prompt}},
 		"max_tokens": r.Config.MaxTokens,
 		"stream":     stream,
 	}
-	// MaaS counts tokens from the usage field; NeMo's server rejects unknown fields.
+	// MaaS counts tokens from the usage field; NeMo's server rejects stream_options.
 	if stream {
 		body["stream_options"] = map[string]bool{"include_usage": true}
+	} else if railLog {
+		// NeMo then lists the rails that ran; a blocking rail has stop=true. Its reply
+		// is an ordinary HTTP 200 refusal, so this is the only reliable way to tell.
+		body["guardrails"] = map[string]any{"options": map[string]any{"log": map[string]bool{"activated_rails": true}}}
 	}
 	b, _ := json.Marshal(body)
 	return b
@@ -166,14 +183,35 @@ func (r *Run) requestBody() []byte {
 
 // send makes one chat completion request and classifies the outcome.
 func (r *Run) send(ctx context.Context, stream int) Result {
+	railLog := !r.streams() && !r.noRailLog.Load()
+	res := r.sendOnce(ctx, stream, railLog)
+	if railLog && rejectsRailLog(res) {
+		r.noRailLog.Store(true)
+		res = r.sendOnce(ctx, stream, false)
+	}
+	return res
+}
+
+// rejectsRailLog reports a request validation error that names the guardrails
+// field, as a server that doesn't accept it answers (for example FastAPI's 422).
+func rejectsRailLog(res Result) bool {
+	return (res.Status == http.StatusBadRequest || res.Status == http.StatusUnprocessableEntity) &&
+		strings.Contains(res.Body, "guardrails")
+}
+
+func (r *Run) sendOnce(ctx context.Context, stream int, railLog bool) Result {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.Config.BaseURL+"/chat/completions", bytes.NewReader(r.requestBody()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.Config.BaseURL+"/chat/completions", bytes.NewReader(r.requestBody(railLog)))
 	if err != nil {
 		return Result{Outcome: OutcomeError, Body: err.Error()}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
+	if r.streams() {
+		req.Header.Set("Accept", "text/event-stream")
+	} else {
+		req.Header.Set("Accept", "application/json")
+	}
 	if r.Config.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+r.Config.Token)
 	}
@@ -199,6 +237,7 @@ func (r *Run) send(ctx context.Context, stream int) Result {
 	var text strings.Builder
 	var usage *usageJSON
 	var streamErr string
+	var stopRail *railJSON
 	if strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
 		usage, streamErr = parseSSE(resp.Body, func(delta string) {
 			if res.TTFT == 0 {
@@ -219,6 +258,7 @@ func (r *Run) send(ctx context.Context, stream int) Result {
 			if c.Error != nil {
 				streamErr = c.Error.String()
 			}
+			stopRail = c.stopRail()
 			if len(c.Choices) > 0 && c.Choices[0].Message != nil {
 				text.WriteString(c.Choices[0].Message.Content)
 				r.Stats.Chunk(stream, c.Choices[0].Message.Content)
@@ -229,11 +269,16 @@ func (r *Run) send(ctx context.Context, stream int) Result {
 		streamErr = ctx.Err().Error()
 	}
 
-	if usage != nil {
+	switch {
+	case usage != nil:
 		res.PromptTokens = usage.PromptTokens
 		res.CompletionTokens = usage.CompletionTokens
-	} else {
-		// No usage reported: estimate ~4 characters per token.
+	case stopRail != nil && stopRail.Type == "input":
+		// Blocked before the main model was called, so it used no tokens. A guard model
+		// served through MaaS does use some, but NeMo doesn't report them.
+	default:
+		// No usage reported: estimate ~4 characters per token. After an output-rail block
+		// this counts the refusal, not the model's answer it replaced, so it undercounts.
 		res.Estimated = true
 		res.PromptTokens = (len(r.Config.Prompt) + 3) / 4
 		res.CompletionTokens = (text.Len() + 3) / 4
@@ -247,6 +292,12 @@ func (r *Run) send(ctx context.Context, stream int) Result {
 		// NeMo turns any failure (a MaaS 429 among them) into this text, even on HTTP 200.
 		res.Body = excerpt(text.String())
 		res.Outcome = OutcomeError
+	case stopRail != nil:
+		res.Body = stopRail.Name
+		if res.Body == "" {
+			res.Body = "guardrails"
+		}
+		res.Outcome = OutcomeBlocked
 	default:
 		res.Outcome = OutcomeOK
 	}
@@ -298,8 +349,33 @@ type completionJSON struct {
 			Content string `json:"content"`
 		} `json:"message"`
 	} `json:"choices"`
-	Usage *usageJSON `json:"usage"`
-	Error *errorJSON `json:"error"`
+	Usage      *usageJSON `json:"usage"`
+	Error      *errorJSON `json:"error"`
+	Guardrails *struct {
+		Log *struct {
+			ActivatedRails []railJSON `json:"activated_rails"`
+		} `json:"log"`
+	} `json:"guardrails"`
+}
+
+// railJSON is one entry of NeMo's guardrails.log.activated_rails.
+type railJSON struct {
+	Type string `json:"type"` // input, output, ...
+	Name string `json:"name"` // the flow, for example "llama guard check input"
+	Stop bool   `json:"stop"` // this rail ended the conversation
+}
+
+// stopRail returns the NeMo rail that blocked the request, or nil.
+func (c *completionJSON) stopRail() *railJSON {
+	if c.Guardrails == nil || c.Guardrails.Log == nil {
+		return nil
+	}
+	for i := range c.Guardrails.Log.ActivatedRails {
+		if c.Guardrails.Log.ActivatedRails[i].Stop {
+			return &c.Guardrails.Log.ActivatedRails[i]
+		}
+	}
+	return nil
 }
 
 // parseSSE reads an OpenAI chat completion event stream, calling onDelta for

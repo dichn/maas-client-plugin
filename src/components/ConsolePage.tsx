@@ -22,7 +22,7 @@ import {
 } from '@patternfly/react-core';
 import { PlayIcon, StopIcon, UndoIcon } from '@patternfly/react-icons';
 import { RunConfig, RunState, Subscription, Targets, getSubscriptions, getTargets, listModels } from '../utils/api';
-import { formatClock, limitsForModel } from '../utils/rateLimit';
+import { formatClock, limitsForModel, showsBlocked } from '../utils/rateLimit';
 import { useRun } from '../utils/useRun';
 import RunConfigForm from './console/RunConfigForm';
 import SummaryTiles from './console/SummaryTiles';
@@ -244,7 +244,7 @@ const ConsolePage: React.FC = () => {
           {snapshot ? (
             <>
               <StackItem>
-                <StreamLanes streams={snapshot.streams || []} />
+                <StreamLanes streams={snapshot.streams || []} showBlocked={showsBlocked(snapshot)} />
               </StackItem>
               <StackItem>
                 <EventsTable events={snapshot.events || []} />

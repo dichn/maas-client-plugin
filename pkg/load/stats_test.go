@@ -101,3 +101,61 @@ func TestStreamStaysDoneAfterEnd(t *testing.T) {
 		t.Fatalf("stream state = %s", st)
 	}
 }
+
+func TestStatsBlockedAndStickyPreview(t *testing.T) {
+	start := time.Now()
+	s := NewStats(1, time.Minute, start)
+
+	s.RequestStarted(0)
+	s.Chunk(0, "Paris.")
+	s.RequestFinished(0, Result{Outcome: OutcomeOK, Status: 200}, start.Add(time.Second))
+	s.RequestStarted(0)
+	// The last reply stays on show while the next request is in flight
+	if p := s.Snapshot(start.Add(time.Second)).Streams[0].Preview; p != "Paris." {
+		t.Fatalf("preview cleared when the request started: %q", p)
+	}
+	s.Chunk(0, "Lyon")
+	if p := s.Snapshot(start.Add(time.Second)).Streams[0].Preview; p != "Lyon" {
+		t.Fatalf("new reply did not replace the last one: %q", p)
+	}
+	s.RequestFinished(0, Result{Outcome: OutcomeOK, Status: 200}, start.Add(2*time.Second))
+
+	s.RequestStarted(0)
+	s.Chunk(0, "I'm sorry, I can't respond to that.")
+	s.RequestFinished(0, Result{Outcome: OutcomeBlocked, Status: 200, Body: "llama guard check input"}, start.Add(2500*time.Millisecond))
+
+	snap := s.Snapshot(start.Add(3 * time.Second))
+	if snap.Summary.Blocked != 1 || snap.Summary.OK != 2 || snap.Summary.Errors != 0 || snap.Timeline[2].Blocked != 1 {
+		t.Fatalf("summary = %+v timeline = %+v", snap.Summary, snap.Timeline)
+	}
+	st := snap.Streams[0]
+	if st.Preview != "Blocked by llama guard check input" || !st.Blocked || st.State != StreamIdle || st.History[2] != OutcomeBlocked {
+		t.Fatalf("stream = %+v", st)
+	}
+	if len(snap.Events) != 0 {
+		t.Fatalf("blocked request listed as a failure: %+v", snap.Events)
+	}
+
+	// The next reply's text replaces the block and clears the flag
+	s.RequestStarted(0)
+	if st := s.Snapshot(start.Add(3 * time.Second)).Streams[0]; !st.Blocked {
+		t.Fatalf("block cleared before the next reply sent text: %+v", st)
+	}
+	s.Chunk(0, "Rome")
+	if st := s.Snapshot(start.Add(3 * time.Second)).Streams[0]; st.Blocked || st.Preview != "Rome" {
+		t.Fatalf("stream = %+v", st)
+	}
+}
+
+// A request that ends without text must not leave the previous reply (or block) on show.
+func TestStatsPreviewClearedByRequestWithoutText(t *testing.T) {
+	start := time.Now()
+	s := NewStats(1, time.Minute, start)
+	s.RequestStarted(0)
+	s.RequestFinished(0, Result{Outcome: OutcomeBlocked, Status: 200, Body: "llama guard check input"}, start.Add(time.Second))
+	s.RequestStarted(0)
+	s.RequestFinished(0, Result{Outcome: OutcomeError, Status: 500, Body: "boom"}, start.Add(2*time.Second))
+	if st := s.Snapshot(start.Add(2 * time.Second)).Streams[0]; st.Preview != "" || st.Blocked {
+		t.Fatalf("stale preview after an error: %+v", st)
+	}
+}

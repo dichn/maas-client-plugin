@@ -1,4 +1,4 @@
-import type { Bucket, Outcome, Subscription } from './api';
+import type { Bucket, Outcome, RunSnapshot, Subscription } from './api';
 
 const UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
 
@@ -94,10 +94,16 @@ export const OUTCOME_LABEL: Record<Outcome, string> = {
   ok: 'OK',
   rate_limited: '429 rate limited',
   error: 'Error',
+  blocked: 'Blocked by guardrails',
 };
 
-export const OUTCOME_COLOR: Record<Outcome, 'green' | 'red' | 'orange'> = {
+// Whether to show the "Blocked by guardrails" outcome: always for NeMo runs, and for
+// any run that has blocked requests, so blocked bars never appear without a legend.
+export const showsBlocked = (s?: RunSnapshot | null): boolean => !!s && (s.target === 'nemo' || (s.summary.blocked ?? 0) > 0);
+
+export const OUTCOME_COLOR: Record<Outcome, 'green' | 'red' | 'orange' | 'purple'> = {
   ok: 'green',
   rate_limited: 'red',
   error: 'orange',
+  blocked: 'purple',
 };

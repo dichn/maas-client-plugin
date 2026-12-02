@@ -11,13 +11,14 @@ import {
   ChartVoronoiContainer,
 } from '@patternfly/react-charts/victory';
 import { RunSnapshot } from '../../utils/api';
-import { ModelLimit, formatClock, fixedWindowTokens } from '../../utils/rateLimit';
+import { ModelLimit, formatClock, fixedWindowTokens, showsBlocked } from '../../utils/rateLimit';
 
 // PF status tokens, so the charts follow the console's light/dark theme.
 const COLOR = {
   ok: 'var(--pf-t--global--color--status--success--default)',
   limited: 'var(--pf-t--global--color--status--danger--default)',
   error: 'var(--pf-t--global--color--status--warning--default)',
+  blocked: 'var(--pf-t--global--color--nonstatus--purple--400)',
   tokens: 'var(--pf-t--global--color--brand--default)',
 };
 
@@ -48,7 +49,8 @@ const TimelineChart: React.FC<{ snapshot: RunSnapshot | null; limit?: ModelLimit
   const span = Math.max(10, Math.ceil(snapshot?.summary.duration_sec ?? 60), timeline.length);
   const windowed = fixedWindowTokens(timeline, limit?.windowSec ?? 0);
 
-  const bars = (key: 'ok' | 'rate_limited' | 'errors', name: string) =>
+  const blocked = showsBlocked(snapshot);
+  const bars = (key: 'ok' | 'rate_limited' | 'errors' | 'blocked', name: string) =>
     timeline.map((b) => ({ x: b.t, y: b[key], name }));
   const barWidth = Math.max(1, ((reqWidth - PADDING.left - PADDING.right) / span) * 0.8);
   const maxTokens = Math.max(limit?.limit ?? 0, ...windowed, 10);
@@ -75,6 +77,7 @@ const TimelineChart: React.FC<{ snapshot: RunSnapshot | null; limit?: ModelLimit
                     { name: 'OK', symbol: { fill: COLOR.ok } },
                     { name: '429 rate limited', symbol: { fill: COLOR.limited } },
                     { name: 'Error', symbol: { fill: COLOR.error } },
+                    ...(blocked ? [{ name: 'Blocked by guardrails', symbol: { fill: COLOR.blocked } }] : []),
                   ]}
                   containerComponent={
                     <ChartVoronoiContainer
@@ -89,6 +92,7 @@ const TimelineChart: React.FC<{ snapshot: RunSnapshot | null; limit?: ModelLimit
                     <ChartBar data={bars('ok', 'OK')} barWidth={barWidth} style={{ data: { fill: COLOR.ok } }} />
                     <ChartBar data={bars('rate_limited', '429')} barWidth={barWidth} style={{ data: { fill: COLOR.limited } }} />
                     <ChartBar data={bars('errors', 'Error')} barWidth={barWidth} style={{ data: { fill: COLOR.error } }} />
+                    {blocked && <ChartBar data={bars('blocked', 'Blocked')} barWidth={barWidth} style={{ data: { fill: COLOR.blocked } }} />}
                   </ChartStack>
                 </Chart>
               )}

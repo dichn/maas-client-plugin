@@ -13,6 +13,7 @@ const (
 	OutcomeOK          Outcome = "ok"
 	OutcomeRateLimited Outcome = "rate_limited"
 	OutcomeError       Outcome = "error"
+	OutcomeBlocked     Outcome = "blocked" // NeMo Guardrails stopped it with a rail (HTTP 200, refusal reply)
 )
 
 // Run states.
@@ -46,7 +47,7 @@ type Result struct {
 	CompletionTokens int
 	Estimated        bool // tokens counted from text because the endpoint sent no usage
 	Headers          map[string]string
-	Body             string // error excerpt
+	Body             string // error excerpt, or the rail that blocked the request
 	UpstreamLimited  bool   // NeMo "Internal server error": a MaaS 429 behind NeMo or a NeMo error
 	RetryAfter       time.Duration
 }
@@ -60,6 +61,7 @@ type Summary struct {
 	OK               int     `json:"ok"`
 	RateLimited      int     `json:"rate_limited"`
 	Errors           int     `json:"errors"`
+	Blocked          int     `json:"blocked"`
 	PromptTokens     int     `json:"prompt_tokens"`
 	CompletionTokens int     `json:"completion_tokens"`
 	TotalTokens      int     `json:"total_tokens"`
@@ -74,6 +76,7 @@ type Bucket struct {
 	OK          int `json:"ok"`
 	RateLimited int `json:"rate_limited"`
 	Errors      int `json:"errors"`
+	Blocked     int `json:"blocked"`
 	Tokens      int `json:"tokens"`
 }
 
@@ -84,8 +87,10 @@ type StreamState struct {
 	LastStatus int       `json:"last_status"`
 	Tokens     int       `json:"tokens"`
 	TTFTMs     float64   `json:"ttft_ms"`
-	Preview    string    `json:"preview"`
+	Preview    string    `json:"preview"` // the reply in progress, else the last one
+	Blocked    bool      `json:"blocked"` // Preview names the rail that blocked the last request
 	History    []Outcome `json:"history"`
+	newReply   bool      // a request started: its first chunk replaces the previous reply
 }
 
 // Event is a request that did not succeed.
@@ -178,7 +183,9 @@ func (s *Stats) RequestStarted(stream int) {
 	defer s.mu.Unlock()
 	st := &s.streams[stream]
 	st.State = StreamStreaming
-	st.Preview = ""
+	// Keep the last reply on show until the next one sends text: NeMo replies arrive whole,
+	// and clearing here would blank the preview for all but a moment between requests.
+	st.newReply = true
 	s.summary.Sent++
 	s.summary.InFlight++
 }
@@ -188,6 +195,9 @@ func (s *Stats) Chunk(stream int, text string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := &s.streams[stream]
+	if st.newReply {
+		st.Preview, st.newReply, st.Blocked = "", false, false
+	}
 	p := []rune(st.Preview + text)
 	if len(p) > previewLen {
 		p = p[len(p)-previewLen:]
@@ -232,6 +242,11 @@ func (s *Stats) RequestFinished(stream int, r Result, now time.Time) {
 		st.History = st.History[len(st.History)-historyLen:]
 	}
 	st.State = StreamIdle
+	if st.newReply {
+		// Finished without text (an error, a 429, an empty reply): don't leave the
+		// previous request's reply or "Blocked by" on show next to this outcome.
+		st.Preview, st.newReply, st.Blocked = "", false, false
+	}
 	ended := isFinal(s.summary.State)
 	defer func() {
 		if ended {
@@ -248,6 +263,12 @@ func (s *Stats) RequestFinished(stream int, r Result, now time.Time) {
 			s.ttfts = append(s.ttfts, ms)
 			st.TTFTMs = ms
 		}
+		return
+	case OutcomeBlocked:
+		// Expected with a harmful prompt, so not an event; the preview names the rail.
+		s.summary.Blocked++
+		b.Blocked++
+		st.Preview, st.Blocked = "Blocked by "+r.Body, true
 		return
 	case OutcomeRateLimited:
 		s.summary.RateLimited++

@@ -101,12 +101,18 @@
   line-height: 1.2;
 }
 
+.maas-client__tile-total {
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: var(--pf-t--global--font--size--heading--h3);
+}
+
 .maas-client__tile--success .maas-client__tile-value {
   color: var(--pf-t--global--color--status--success--default);
 }
 
 .maas-client__tile--danger {
-  border-top: 3px solid var(--pf-t--global--color--status--danger--default);
+  /* An inset shadow, not a border, so the tile's content stays aligned with its neighbours */
+  box-shadow: inset 0 3px 0 var(--pf-t--global--color--status--danger--default);
 }
 
 .maas-client__tile--danger .maas-client__tile-value {
@@ -163,6 +169,23 @@
 
 .maas-client__cell--err {
   background: var(--pf-t--global--color--status--warning--default);
+}
+
+.maas-client__cell--blocked {
+  background: var(--pf-t--global--color--nonstatus--purple--400);
+}
+
+.maas-client__preview--blocked {
+  color: var(--pf-t--global--color--nonstatus--purple--400);
+  font-weight: var(--pf-t--global--font--weight--body--bold);
+}
+
+.maas-client__tile--blocked {
+  box-shadow: inset 0 3px 0 var(--pf-t--global--color--nonstatus--purple--400);
+}
+
+.maas-client__tile--blocked .maas-client__tile-value {
+  color: var(--pf-t--global--color--nonstatus--purple--400);
 }
 
 .maas-client__cell--live {

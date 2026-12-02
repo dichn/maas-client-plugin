@@ -108,7 +108,7 @@ export function formatRateLimits(limits: TokenRateLimit[] | null | undefined): s
 // ---- Rate-limit console ----
 
 export type Target = 'maas' | 'nemo';
-export type Outcome = 'ok' | 'rate_limited' | 'error';
+export type Outcome = 'ok' | 'rate_limited' | 'error' | 'blocked';
 export type RunState = 'running' | 'draining' | 'finished' | 'stopped';
 export type StreamStateName = 'idle' | 'streaming' | 'waiting' | 'done';
 
@@ -140,6 +140,7 @@ export interface RunSummary {
   ok: number;
   rate_limited: number;
   errors: number;
+  blocked: number; // stopped by a NeMo Guardrails rail
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;
@@ -153,6 +154,7 @@ export interface Bucket {
   ok: number;
   rate_limited: number;
   errors: number;
+  blocked: number;
   tokens: number;
 }
 
@@ -163,7 +165,8 @@ export interface StreamState {
   last_status: number;
   tokens: number;
   ttft_ms: number;
-  preview: string;
+  preview: string; // the reply in progress, else the last one ("Blocked by <rail>" when blocked)
+  blocked: boolean; // preview names the rail that blocked the last request
   history: Outcome[];
 }
 

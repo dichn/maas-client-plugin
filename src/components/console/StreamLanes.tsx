@@ -15,11 +15,13 @@ const CELL_CLASS: Record<Outcome, string> = {
   ok: 'maas-client__cell--ok',
   rate_limited: 'maas-client__cell--429',
   error: 'maas-client__cell--err',
+  blocked: 'maas-client__cell--blocked',
 };
 
-export const OutcomeLegend: React.FC = () => (
+// "Blocked" only happens behind NeMo Guardrails, so MaaS runs leave it out of the legend.
+export const OutcomeLegend: React.FC<{ showBlocked?: boolean }> = ({ showBlocked }) => (
   <span className="maas-client__legend">
-    {(Object.keys(CELL_CLASS) as Outcome[]).map((o) => (
+    {(Object.keys(CELL_CLASS) as Outcome[]).filter((o) => showBlocked || o !== 'blocked').map((o) => (
       <span key={o} className="maas-client__legend-item">
         <span className={`maas-client__cell ${CELL_CLASS[o]}`} /> {OUTCOME_LABEL[o]}
       </span>
@@ -36,9 +38,9 @@ const Strip: React.FC<{ history: Outcome[]; streaming: boolean }> = ({ history, 
   </span>
 );
 
-const StreamLanes: React.FC<{ streams: StreamState[] }> = ({ streams }) => (
+const StreamLanes: React.FC<{ streams: StreamState[]; showBlocked?: boolean }> = ({ streams, showBlocked }) => (
   <Card>
-    <CardHeader actions={{ actions: <OutcomeLegend />, hasNoOffset: true }}>
+    <CardHeader actions={{ actions: <OutcomeLegend showBlocked={showBlocked} />, hasNoOffset: true }}>
       <CardTitle>Streams</CardTitle>
     </CardHeader>
     <CardBody>
@@ -53,7 +55,7 @@ const StreamLanes: React.FC<{ streams: StreamState[] }> = ({ streams }) => (
                 <Th modifier="fitContent">Requests</Th>
                 <Th modifier="fitContent">Tokens</Th>
                 <Th modifier="fitContent">Last TTFT</Th>
-                <Th width={30}>Live output</Th>
+                <Th width={30}>Live output (last reply)</Th>
               </Tr>
             </Thead>
             <Tbody>
@@ -74,7 +76,9 @@ const StreamLanes: React.FC<{ streams: StreamState[] }> = ({ streams }) => (
                     <Td dataLabel="Tokens">{s.tokens.toLocaleString()}</Td>
                     <Td dataLabel="Last TTFT">{formatMs(s.ttft_ms)}</Td>
                     <Td dataLabel="Live output" modifier="truncate">
-                      <span className="maas-client__preview">{s.preview || ' '}</span>
+                      <span className={s.blocked ? 'maas-client__preview maas-client__preview--blocked' : 'maas-client__preview'}>
+                        {s.preview || ' '}
+                      </span>
                     </Td>
                   </Tr>
                 );

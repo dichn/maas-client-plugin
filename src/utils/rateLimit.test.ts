@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fixedWindowTokens, formatClock, formatMs, limitsForModel, parseWindow } from './rateLimit';
-import type { Bucket, Subscription } from './api';
+import { fixedWindowTokens, formatClock, formatMs, limitsForModel, parseWindow, showsBlocked } from './rateLimit';
+import type { Bucket, RunSnapshot, Subscription } from './api';
 
 describe('parseWindow', () => {
   it('parses single and compound units', () => {
@@ -48,7 +48,7 @@ describe('limitsForModel', () => {
 });
 
 describe('fixedWindowTokens', () => {
-  const b = (tokens: number, ok = 0, rateLimited = 0): Bucket => ({ t: 0, ok, rate_limited: rateLimited, errors: 0, tokens });
+  const b = (tokens: number, ok = 0, rateLimited = 0): Bucket => ({ t: 0, ok, rate_limited: rateLimited, errors: 0, blocked: 0, tokens });
 
   it('accumulates everything without a window', () => {
     expect(fixedWindowTokens([b(1), b(2), b(3)], 0)).toEqual([1, 3, 6]);
@@ -75,5 +75,16 @@ describe('formatting', () => {
     expect(formatMs(0)).toBe('-');
     expect(formatMs(250.4)).toBe('250 ms');
     expect(formatMs(1500)).toBe('1.50 s');
+  });
+});
+
+describe('showsBlocked', () => {
+  const snap = (target: 'maas' | 'nemo', blocked: number) => ({ target, summary: { blocked } }) as unknown as RunSnapshot;
+
+  it('shows the blocked outcome for NeMo runs and for any run with blocked requests', () => {
+    expect(showsBlocked(snap('nemo', 0))).toBe(true);
+    expect(showsBlocked(snap('maas', 2))).toBe(true);
+    expect(showsBlocked(snap('maas', 0))).toBe(false);
+    expect(showsBlocked(null)).toBe(false);
   });
 });

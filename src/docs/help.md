@@ -24,9 +24,9 @@ What you see:
 
 | Panel | Shows |
 |-------|-------|
-| Summary tiles | Requests sent, succeeded, **rate limited (429)**, errors, tokens used, time to first token. The bar below compares tokens counted in the current window with the subscription's limit. |
-| Timeline | Left: requests finished each second, split into OK, 429 and error. Right: tokens counted in the current rate-limit window, with the limit as a dashed line. Requests turn red once the line reaches the limit; the line drops back to zero when the window resets and requests turn green again. |
-| Streams | One row per stream: its state, a strip with one square per recent request (green OK, red 429, orange error) and the text it is streaming right now. |
+| Summary tiles | Succeeded out of requests sent, **rate limited (429)**, errors, blocked by guardrails (NeMo runs only), tokens used, time to first token. The bar below compares tokens counted in the current window with the subscription's limit. |
+| Timeline | Left: requests finished each second, split into OK, 429, error and (on NeMo runs) blocked by guardrails. Right: tokens counted in the current rate-limit window, with the limit as a dashed line. Requests turn red once the line reaches the limit; the line drops back to zero when the window resets and requests turn green again. |
+| Streams | One row per stream: its state, a strip with one square per recent request (green OK, red 429, orange error, purple blocked by guardrails) and the reply it is streaming, or else its last reply. |
 | Rate-limited and failed requests | The latest 50 requests that did not succeed, with their HTTP status, any `retry-after` / `x-ratelimit-*` headers and the response body. |
 
 Notes:
@@ -35,6 +35,7 @@ Notes:
 - MaaS counts tokens from each reply's `usage`. Tokens from replies that sent no usage (NeMo may not) are estimated at about 4 characters per token and marked *est.*
 - Requests to NeMo are not streamed (NeMo refuses streaming when output rails are on), so their TTFT is the time to the whole reply.
 - NeMo reports every failure, a MaaS 429 among them, as *Internal server error*, even on HTTP 200. The console marks these errors; the NeMo pod logs tell which it was.
+- A request NeMo Guardrails refuses (a rail such as `llama guard check input` stopped it) also returns HTTP 200, with a refusal as the reply. The console asks NeMo which rails ran and shows these as *Blocked by guardrails* (purple), with the rail in *Live output*. They are paced (one every 250 ms per stream) rather than backed off. A request blocked on input never reaches the main model, so it counts no tokens; a guard model served through MaaS does use some, which NeMo doesn't report. After an output-rail block the estimate counts the refusal, not the answer it replaced, so it undercounts. If the NeMo server doesn't accept the rails request, blocked requests show as OK.
 - MaaS checks the limit when a request arrives and counts its tokens when it finishes, so requests already admitted can push usage past the limit.
 - MaaS uses fixed windows that may have started before your run. The console learns the window's timing the first time requests succeed again after 429s; until then the line is the running total.
 
