@@ -35,7 +35,7 @@ const EventsTable: React.FC<{ events: RunEvent[] }> = ({ events }) => (
                       <Label isCompact color={OUTCOME_COLOR[e.outcome]}>
                         {e.status ? `HTTP ${e.status}` : e.outcome === 'rate_limited' ? 'Rate limited' : 'Error'}
                       </Label>
-                      {e.upstream_limited && <div className="maas-client__muted">Probably a MaaS 429 behind NeMo</div>}
+                      {e.upstream_limited && <div className="maas-client__muted">NeMo hides the cause: a MaaS 429 behind NeMo or a NeMo error (see the NeMo pod logs)</div>}
                     </Td>
                     <Td dataLabel="Rate-limit headers">
                       {e.headers ? (

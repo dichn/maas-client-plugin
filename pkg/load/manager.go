@@ -70,8 +70,7 @@ func (m *Manager) Start(owner string, cfg Config) (*Run, error) {
 	t := m.base.Clone()
 	t.MaxConnsPerHost = cfg.Streams
 	t.MaxIdleConnsPerHost = cfg.Streams
-	// No client timeout: streamed replies can be long; each request has its own deadline.
-	r := newRun(newID(), owner, cfg, &http.Client{Transport: t})
+	r := newRun(newID(), owner, cfg, newClient(t))
 	m.runs[r.ID] = r
 	r.start()
 	go func() {
@@ -79,6 +78,19 @@ func (m *Manager) Start(owner string, cfg Config) (*Run, error) {
 		t.CloseIdleConnections()
 	}()
 	return r, nil
+}
+
+// newClient returns the HTTP client for one run. It does not follow redirects:
+// URLs are validated before a run starts (NeMo routes must be under the apps
+// domain), and a redirect would let a route send the backend anywhere.
+// No client timeout: streamed replies can be long; each request has its own deadline.
+func newClient(t http.RoundTripper) *http.Client {
+	return &http.Client{
+		Transport: t,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 }
 
 func (m *Manager) Get(owner, id string) (*Run, error) {

@@ -1,5 +1,9 @@
+# Registry for the UBI base images. registry.redhat.io serves the same images to
+# clusters whose image policy doesn't allow registry.access.redhat.com.
+ARG UBI_REGISTRY=registry.access.redhat.com
+
 # Stage 1: Build frontend
-FROM registry.access.redhat.com/ubi9/nodejs-20:latest AS frontend-builder
+FROM ${UBI_REGISTRY}/ubi9/nodejs-20:latest AS frontend-builder
 USER 0
 WORKDIR /app
 COPY package.json yarn.lock* ./
@@ -9,7 +13,7 @@ COPY src/ src/
 RUN yarn test && NODE_ENV=production yarn build
 
 # Stage 2: Build Go backend
-FROM registry.access.redhat.com/ubi9/go-toolset:1.25 AS backend-builder
+FROM ${UBI_REGISTRY}/ubi9/go-toolset:1.25 AS backend-builder
 USER 0
 WORKDIR /app
 COPY go.mod go.sum ./
@@ -19,7 +23,7 @@ COPY pkg/ pkg/
 RUN go test ./... && CGO_ENABLED=0 GOOS=linux go build -o /backend ./cmd/backend/
 
 # Stage 3: Final image
-FROM registry.access.redhat.com/ubi9/ubi-minimal:latest
+FROM ${UBI_REGISTRY}/ubi9/ubi-minimal:latest
 
 LABEL org.opencontainers.image.title="MaaS Client Plugin"
 LABEL org.opencontainers.image.description="OpenShift Console Plugin for RHOAI Models-as-a-Service subscriptions and API keys"

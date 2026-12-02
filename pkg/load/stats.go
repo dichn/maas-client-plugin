@@ -47,7 +47,7 @@ type Result struct {
 	Estimated        bool // tokens counted from text because the endpoint sent no usage
 	Headers          map[string]string
 	Body             string // error excerpt
-	UpstreamLimited  bool   // NeMo error that is probably a MaaS 429 behind it
+	UpstreamLimited  bool   // NeMo "Internal server error": a MaaS 429 behind NeMo or a NeMo error
 	RetryAfter       time.Duration
 }
 

@@ -33,7 +33,8 @@ Notes:
 
 - The streams run in the plugin's backend pod, not in your browser, so many streams can run at once. Leaving the page stops the run; reloading the page reattaches to it.
 - MaaS counts tokens from each reply's `usage`. Tokens from replies that sent no usage (NeMo may not) are estimated at about 4 characters per token and marked *est.*
-- NeMo reports a MaaS 429 as *Internal server error*; the console marks these as *probably a MaaS 429 behind NeMo*.
+- Requests to NeMo are not streamed (NeMo refuses streaming when output rails are on), so their TTFT is the time to the whole reply.
+- NeMo reports every failure, a MaaS 429 among them, as *Internal server error*, even on HTTP 200. The console marks these errors; the NeMo pod logs tell which it was.
 - MaaS checks the limit when a request arrives and counts its tokens when it finishes, so requests already admitted can push usage past the limit.
 - MaaS uses fixed windows that may have started before your run. The console learns the window's timing the first time requests succeed again after 429s; until then the line is the running total.
 

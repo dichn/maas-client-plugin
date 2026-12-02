@@ -54,15 +54,50 @@ func TestSendStreamsAndReadsUsage(t *testing.T) {
 	}
 }
 
-func TestSendNeMoOmitsStreamOptions(t *testing.T) {
+func TestSendNeMoDoesNotStream(t *testing.T) {
 	var body map[string]any
 	srv := httptest.NewServer(sseHandler(t, &body))
 	defer srv.Close()
 	r := testRun(srv.URL, TargetNeMo)
 	r.Stats.RequestStarted(0)
 	r.send(t.Context(), 0)
-	if _, ok := body["stream_options"]; ok {
-		t.Fatalf("stream_options sent to NeMo: %v", body)
+	if _, ok := body["stream_options"]; ok || body["stream"] != false {
+		t.Fatalf("NeMo request asks for streaming: %v", body)
+	}
+}
+
+// NeMo's reply to any failure: HTTP 200 with "Internal server error" as the answer.
+func TestSendNeMoInternalErrorOn200(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"choices":[{"finish_reason":"stop","index":0,"message":{"content":"Internal server error","role":"assistant"}}]}`)
+	}))
+	defer srv.Close()
+	r := testRun(srv.URL, TargetNeMo)
+	r.Stats.RequestStarted(0)
+	res := r.send(t.Context(), 0)
+	if res.Outcome != OutcomeError || !res.UpstreamLimited || res.Status != 200 {
+		t.Fatalf("unexpected result %+v", res)
+	}
+}
+
+func TestClientDoesNotFollowRedirects(t *testing.T) {
+	var followed atomic.Bool
+	internal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		followed.Store(true)
+		fmt.Fprint(w, "secret")
+	}))
+	defer internal.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, internal.URL, http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	r := testRun(srv.URL, TargetNeMo)
+	r.client = newClient(http.DefaultTransport)
+	r.Stats.RequestStarted(0)
+	res := r.send(t.Context(), 0)
+	if followed.Load() || res.Outcome != OutcomeError || res.Status != http.StatusTemporaryRedirect || strings.Contains(res.Body, "secret") {
+		t.Fatalf("redirect followed: %+v", res)
 	}
 }
 

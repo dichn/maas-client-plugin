@@ -147,14 +147,17 @@ func (r *Run) worker(ctx context.Context, stream int, deadline time.Time) {
 }
 
 func (r *Run) requestBody() []byte {
+	// NeMo refuses stream=true when output rails are configured without output
+	// streaming (it answers "Internal server error"), so NeMo gets one reply per request.
+	stream := r.Config.Target == TargetMaaS
 	body := map[string]any{
 		"model":      r.Config.Model,
 		"messages":   []map[string]string{{"role": "user", "content": r.Config.Prompt}},
 		"max_tokens": r.Config.MaxTokens,
-		"stream":     true,
+		"stream":     stream,
 	}
 	// MaaS counts tokens from the usage field; NeMo's server rejects unknown fields.
-	if r.Config.Target == TargetMaaS {
+	if stream {
 		body["stream_options"] = map[string]bool{"include_usage": true}
 	}
 	b, _ := json.Marshal(body)
@@ -205,7 +208,7 @@ func (r *Run) send(ctx context.Context, stream int) Result {
 			r.Stats.Chunk(stream, delta)
 		})
 	} else {
-		// Non-streaming reply (NeMo may ignore stream=true).
+		// Non-streaming reply (NeMo); TTFT is then the time to the whole reply.
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
 		var c completionJSON
 		if err := json.Unmarshal(data, &c); err != nil {
@@ -241,7 +244,7 @@ func (r *Run) send(ctx context.Context, stream int) Result {
 		res.Body = excerpt(streamErr)
 		res.Outcome = r.classifyError(0, streamErr)
 	case r.Config.Target == TargetNeMo && strings.Contains(text.String(), "Internal server error"):
-		// NeMo turns a MaaS 429 into this text, even on HTTP 200.
+		// NeMo turns any failure (a MaaS 429 among them) into this text, even on HTTP 200.
 		res.Body = excerpt(text.String())
 		res.Outcome = OutcomeError
 	default:
@@ -262,8 +265,9 @@ func (r *Run) classifyError(status int, body string) Outcome {
 	return OutcomeError
 }
 
-// upstreamLimited reports whether a NeMo error is probably a MaaS 429 behind NeMo,
-// which NeMo reports as "Internal server error".
+// upstreamLimited reports a NeMo "Internal server error". NeMo reports every
+// failure this way, so it may be a MaaS 429 behind NeMo or an error in NeMo
+// itself; only the NeMo pod logs tell which.
 func (r *Run) upstreamLimited(o Outcome, body string) bool {
 	return r.Config.Target == TargetNeMo && o == OutcomeError && strings.Contains(body, "Internal server error")
 }
