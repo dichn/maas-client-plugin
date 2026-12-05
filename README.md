@@ -10,6 +10,43 @@ It adds a **MaaS Client** section to the admin perspective:
 | Subscription | `/maas-client/subscriptions` | Your MaaS subscriptions (priority, models, token rate limits) and the names of your API keys for each one. Active keys are shown by default; a toggle reveals revoked or expired keys |
 | Help | `/maas-client/help` | Built-in documentation |
 
+## Quick install (Helm)
+
+Uses the prebuilt image `ghcr.io/dichn/maas-client-plugin:latest`. Requires RHOAI MaaS enabled, `oc` logged in as cluster admin, and `helm`.
+
+```bash
+# 1. Namespace + ingress CA (trusted for the MaaS gateway certificate)
+oc create namespace maas-client
+oc get configmap default-ingress-cert -n openshift-config-managed \
+  -o jsonpath='{.data.ca-bundle\.crt}' > /tmp/ingress-ca.crt
+oc create configmap maas-client-plugin-ingress-ca -n maas-client \
+  --from-file=ca-bundle.crt=/tmp/ingress-ca.crt
+
+# 2. Install (nemo.url is optional)
+MAAS_HOST=$(oc get gateway maas-default-gateway -n openshift-ingress \
+  -o jsonpath='{.spec.listeners[?(@.protocol=="HTTPS")].hostname}')
+helm upgrade --install maas-client-plugin ./chart -n maas-client \
+  --set maas.url=https://${MAAS_HOST} \
+  --set nemo.url=https://<nemo-route-host> \
+  --wait
+
+# 3. Verify — then reload the console; "MaaS Client" appears in the admin nav
+oc get pods -n maas-client
+oc get consoles.operator.openshift.io cluster -o jsonpath='{.spec.plugins}'
+```
+
+Uninstall:
+
+```bash
+oc patch consoles.operator.openshift.io cluster --type=json -p "[{\"op\":\"remove\",\"path\":\"/spec/plugins/$(
+  oc get consoles.operator.openshift.io cluster -o jsonpath='{.spec.plugins}' \
+  | tr -d '[]"' | tr ',' '\n' | grep -n '^maas-client-plugin$' | cut -d: -f1 | awk '{print $1-1}')\"}]"
+helm uninstall maas-client-plugin -n maas-client
+oc delete namespace maas-client
+```
+
+To build and deploy your own image, see [Deployment](#deployment).
+
 ## Architecture
 
 ```
