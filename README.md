@@ -2,6 +2,8 @@
 
 An OpenShift Console Dynamic Plugin for testing **Red Hat OpenShift AI Models-as-a-Service (MaaS)** from inside the OpenShift web console. Its main feature is a rate limit console: concurrent streaming requests to a MaaS model (directly or through NeMo Guardrails) with live charts that show the subscription's token limit taking effect.
 
+![Rate limit console](docs/images/rate-limit-console.png)
+
 It adds a **MaaS Client** section to the admin perspective:
 
 | Page | Route | Description |
