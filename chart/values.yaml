@@ -35,6 +35,9 @@ maas:
   # ConfigMap (in the release namespace) holding the CA that signed the gateway
   # certificate under key ca-bundle.crt; empty to rely on system roots.
   caConfigMap: maas-client-plugin-ingress-ca
+  # Copy the cluster ingress CA (openshift-config-managed/default-ingress-cert) into caConfigMap
+  # with a pre-install/pre-upgrade hook Job (Argo CD: PreSync), for installs with no script to do it.
+  copyIngressCA: false
   # Dev only: skip TLS verification of the MaaS gateway.
   insecureSkipVerify: false
 
