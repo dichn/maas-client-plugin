@@ -49,6 +49,8 @@ oc delete namespace maas-client
 
 To build and deploy your own image, see [Deployment](#deployment).
 
+To let Argo CD manage the install instead, see [argocd/README.md](argocd/README.md).
+
 ## Architecture
 
 ```

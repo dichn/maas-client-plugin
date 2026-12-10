@@ -1,0 +1,41 @@
+# Argo CD Application that deploys chart/ from GitHub main into maas-client.
+# MAAS_URL and NEMO_URL are cluster-specific; argocd/install.sh fills them in.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: maas-client-plugin
+  namespace: openshift-gitops
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io/foreground
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/dichn/maas-client-plugin.git
+    targetRevision: main
+    path: chart
+    helm:
+      releaseName: maas-client-plugin
+      parameters:
+        - name: maas.url
+          value: "${MAAS_URL}"
+        - name: nemo.url
+          value: "${NEMO_URL}"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: maas-client
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    # Lets the OpenShift GitOps operator grant the controller admin in the namespace.
+    managedNamespaceMetadata:
+      labels:
+        argocd.argoproj.io/managed-by: openshift-gitops
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
