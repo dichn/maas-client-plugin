@@ -14,9 +14,11 @@ Deploys the plugin with Argo CD instead of `helm`. The Application in `applicati
 ./argocd/install.sh
 ```
 
-It labels `maas-client` with `argocd.argoproj.io/managed-by=openshift-gitops` so the operator gives Argo CD access to the namespace, then copies the ingress CA (`install/01-ingress-ca.sh`). Next it applies the Application with `maas.url` taken from the gateway (override with `MAAS_URL=...`) and `nemo.url` from the `nemo-maas` route, if one exists. Finally it waits for `Synced`/`Healthy` and runs `install/04-verify.sh`.
+It labels `maas-client` with `argocd.argoproj.io/managed-by=openshift-gitops` so the operator gives Argo CD access to the namespace, then copies the ingress CA into ConfigMap `maas-client-plugin-ingress-ca`. Next it applies the Application with `maas.url` taken from the gateway (override with `MAAS_URL=...`) and `nemo.url` from the `nemo-maas` route, if one exists. Finally it runs `verify.sh`: it waits for `Synced`/`Healthy`, then checks the deployment, the console registration and the backend API with your `oc` token. You can also run `./argocd/verify.sh` on its own.
 
-If the plugin was installed earlier with Helm, Argo CD adopts the running resources in place and the script deletes the Helm release record.
+Settings live in `env.sh`. You can override `MAAS_URL`, `NEMO_URL` and the gateway/route names via the environment. The namespace and names are fixed to match `application.yaml`.
+
+If the plugin was installed earlier with Helm, Argo CD adopts the running resources in place. Once the Application is Synced/Healthy, the script deletes the Helm release record. Argo CD deploys the chart's default image, `ghcr.io/dichn/maas-client-plugin:latest`, so a Helm install that used the in-cluster image switches to ghcr.io.
 
 The chart's hook Job (enable the plugin in `console.operator`) runs as an Argo CD PostSync hook on each sync.
 
